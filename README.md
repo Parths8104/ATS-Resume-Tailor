@@ -10,9 +10,9 @@ For each job, the skill creates a folder like:
 
 ```
 ~/Downloads/job-applications/Anthropic_Senior-ML-Engineer/
-├── Soni_resume.tex          ← tailored LaTeX (ATS-friendly Jake's Resume template)
-├── Soni_resume.pdf          ← compiled PDF (if LaTeX is installed; fallback to Overleaf)
-├── Soni_cover_letter.md     ← drafted cover letter you edit
+├── Sojitra_resume.tex          ← tailored LaTeX (ATS-friendly Jake's Resume template)
+├── Sojitra_resume.pdf          ← compiled PDF (if LaTeX is installed; fallback to Overleaf)
+├── Sojitra_cover_letter.md     ← drafted cover letter you edit
 ├── application_qa.md        ← visa-aware answers to every recurring portal question
 ├── match_report.md          ← what was changed + which JD keywords are still missing
 └── README.txt               ← handoff notes
@@ -186,10 +186,3 @@ Misrepresenting visa status or experience tends to surface at background-check t
 - PDF compilation requires LaTeX installed; without it, the skill produces `.tex` and instructs Overleaf upload.
 - The cover letter draft is intentionally a starting point — review and edit before sending.
 
-## License
-
-MIT — see [LICENSE](LICENSE). Use it, fork it, change it, ship it. Attribution appreciated but not required.
-
-## Contributing
-
-PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Especially valuable contributions: new visa-status logic for non-US countries, domain-specific keyword whitelists (medicine, law, finance), additional LaTeX templates, and bug fixes to the parser.
