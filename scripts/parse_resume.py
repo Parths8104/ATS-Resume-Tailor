@@ -4,8 +4,8 @@ Parse a base resume from various input formats into a structured dict.
 
 Supported inputs:
   - .md / .txt — markdown or plain text (uses heading-based section detection)
-  - .docx — extracted via python-docx (auto-installs if needed)
-  - .pdf — extracted via pdfplumber (auto-installs if needed)
+  - .docx — extracted via python-docx
+  - .pdf — extracted via pdfplumber
   - .tex — naive LaTeX text extraction (sufficient for resumes)
 
 Output structure (JSON):
@@ -28,20 +28,7 @@ returns an empty list/string rather than crashing.
 import argparse
 import json
 import re
-import sys
-import subprocess
 from pathlib import Path
-
-
-def _ensure(pkg, mod=None):
-    """Install a pip package if its import fails."""
-    mod = mod or pkg
-    try:
-        __import__(mod)
-    except ImportError:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet",
-                               "--break-system-packages", pkg],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def read_text(path: Path) -> str:
@@ -49,13 +36,13 @@ def read_text(path: Path) -> str:
     if ext in (".txt", ".md"):
         return path.read_text(encoding="utf-8", errors="replace")
     if ext == ".docx":
-        _ensure("python-docx", "docx")
         from docx import Document
+
         doc = Document(str(path))
         return "\n".join(p.text for p in doc.paragraphs)
     if ext == ".pdf":
-        _ensure("pdfplumber")
         import pdfplumber
+
         with pdfplumber.open(str(path)) as pdf:
             return "\n".join((p.extract_text() or "") for p in pdf.pages)
     if ext == ".tex":
@@ -73,13 +60,32 @@ def read_text(path: Path) -> str:
 
 SECTION_HEADERS = {
     "summary": ["summary", "professional summary", "profile", "about me", "objective"],
-    "skills": ["skills", "technical skills", "core competencies", "technologies", "tech stack"],
-    "experience": ["experience", "work experience", "work history", "employment",
-                   "professional experience", "career"],
+    "skills": [
+        "skills",
+        "technical skills",
+        "core competencies",
+        "technologies",
+        "tech stack",
+    ],
+    "experience": [
+        "experience",
+        "work experience",
+        "work history",
+        "employment",
+        "professional experience",
+        "career",
+    ],
     "education": ["education", "academic background"],
     "projects": ["projects", "side projects", "personal projects", "selected projects"],
-    "awards": ["awards", "honors", "achievements", "publications", "patents",
-               "publications, patents & awards", "publications, patents and awards"],
+    "awards": [
+        "awards",
+        "honors",
+        "achievements",
+        "publications",
+        "patents",
+        "publications, patents & awards",
+        "publications, patents and awards",
+    ],
     "certifications": ["certifications", "certificates", "licenses"],
     "leadership": ["leadership", "leadership experience", "volunteering"],
 }
@@ -125,7 +131,7 @@ def split_sections(text: str) -> dict:
 EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w.-]+\.\w+\b")
 PHONE_RE = re.compile(r"(?:\+?\d{1,3}[\s\-.])?\(?\d{3}\)?[\s\-.]\d{3}[\s\-.]\d{4}")
 LINKEDIN_RE = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[\w\-_/]+", re.I)
-LOCATION_RE = re.compile(r"\b([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)*),\s*([A-Z]{2})\b(?:\s*\d{5})?")
+LOCATION_RE = re.compile(r"\b([A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+)*),\s*([A-Z]{2})\b(?:\s*\d{5})?")
 
 
 def extract_contact(header: str, full_text: str) -> dict:
@@ -166,6 +172,7 @@ def extract_contact(header: str, full_text: str) -> dict:
 # Skills extraction
 # ---------------------------------------------------------------------------
 
+
 def parse_skills(block: str) -> dict:
     """
     Skills section formats vary widely. Accept:
@@ -186,7 +193,7 @@ def parse_skills(block: str) -> dict:
         m = re.match(r"\*?\*?([A-Za-z][A-Za-z &/]+?)\*?\*?\s*[:\-]\s*(.+)$", line)
         if m:
             category = m.group(1).strip()
-            items = [s.strip() for s in re.split(r"[,;|/]", m.group(2)) if s.strip()]
+            items = [s.strip() for s in re.split(r"[,;|](?![^()]*\))", m.group(2)) if s.strip()]
             out.setdefault(category, []).extend(items)
         else:
             # Unstructured list — accumulate under "General"
@@ -204,10 +211,15 @@ def parse_skills(block: str) -> dict:
 # Experience extraction
 # ---------------------------------------------------------------------------
 
-DATE_RE = re.compile(r"((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4})"
-                     r"\s*[-–to]+\s*((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}"
-                     r"|Present|Current)", re.I)
-DATE_LOOSE_RE = re.compile(r"(\d{1,2}/\d{4}|\d{4})\s*[-–to]+\s*(\d{1,2}/\d{4}|\d{4}|Present|Current)", re.I)
+DATE_RE = re.compile(
+    r"((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4})"
+    r"\s*[-–to]+\s*((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}"
+    r"|Present|Current)",
+    re.I,
+)
+DATE_LOOSE_RE = re.compile(
+    r"(\d{1,2}/\d{4}|\d{4})\s*[-–to]+\s*(\d{1,2}/\d{4}|\d{4}|Present|Current)", re.I
+)
 
 
 def parse_experience(block: str) -> list:
@@ -229,8 +241,12 @@ def parse_experience(block: str) -> list:
         looks_like_header = (
             date_m
             or re.search(r"\b(at|@|—|–|\|)\b", line_clean)
-            or (line_clean and line_clean[0].isupper() and len(line_clean.split()) <= 12
-                and not line_clean.startswith(("*", "-", "•")))
+            or (
+                line_clean
+                and line_clean[0].isupper()
+                and len(line_clean.split()) <= 12
+                and not line_clean.startswith(("*", "-", "•"))
+            )
         )
         bullet_m = re.match(r"^\s*[\*\-\+•]\s+(.+)$", line)
 
@@ -276,6 +292,7 @@ def _parse_role_header(line: str) -> dict:
 # Education extraction
 # ---------------------------------------------------------------------------
 
+
 def parse_education(block: str) -> list:
     if not block:
         return []
@@ -285,10 +302,15 @@ def parse_education(block: str) -> list:
         line = raw.strip(" *-#")
         if not line:
             if current:
-                out.append(current); current = None
+                out.append(current)
+                current = None
             continue
         # Header: contains a degree word
-        if re.search(r"\b(Bachelor|Master|Ph\.?D|B\.?S|M\.?S|B\.?A|M\.?A|BTech|MTech|BE\b|ME\b)\b", line, re.I):
+        if re.search(
+            r"\b(Bachelor|Master|Ph\.?D|B\.?S|M\.?S|B\.?A|M\.?A|BTech|MTech|BE\b|ME\b)\b",
+            line,
+            re.I,
+        ):
             if current:
                 out.append(current)
             current = {"degree": line, "school": "", "dates": "", "details": ""}
@@ -304,6 +326,7 @@ def parse_education(block: str) -> list:
 # ---------------------------------------------------------------------------
 # Projects, awards, certifications
 # ---------------------------------------------------------------------------
+
 
 def parse_bullet_list(block: str) -> list:
     if not block:
@@ -326,7 +349,8 @@ def parse_projects(block: str) -> list:
         line = raw.rstrip()
         if not line.strip():
             if current:
-                out.append(current); current = None
+                out.append(current)
+                current = None
             continue
         bullet = re.match(r"^\s*[\*\-\+•]\s+(.+)$", line)
         if bullet and current is not None:
@@ -335,9 +359,11 @@ def parse_projects(block: str) -> list:
             if current:
                 out.append(current)
             stripped = re.sub(r"^[#*\s\-]+", "", line).strip()
-            current = {"name": stripped.split("—")[0].split("|")[0].strip(),
-                       "tech": "",
-                       "bullets": []}
+            current = {
+                "name": stripped.split("—")[0].split("|")[0].strip(),
+                "tech": "",
+                "bullets": [],
+            }
     if current:
         out.append(current)
     return out
@@ -346,6 +372,7 @@ def parse_projects(block: str) -> list:
 # ---------------------------------------------------------------------------
 # Main parse
 # ---------------------------------------------------------------------------
+
 
 def parse_resume(text: str) -> dict:
     sections = split_sections(text)
@@ -359,6 +386,7 @@ def parse_resume(text: str) -> dict:
         "projects": parse_projects(sections.get("projects", "")),
         "awards": parse_bullet_list(sections.get("awards", "")),
         "certifications": parse_bullet_list(sections.get("certifications", "")),
+        "leadership": parse_bullet_list(sections.get("leadership", "")),
         "raw_text": text,
     }
 

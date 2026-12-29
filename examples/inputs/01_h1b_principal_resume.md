@@ -1,5 +1,5 @@
-Vaibhav Soni
-Round Rock, TX 78665 | +1 (682) 375-7239 | vaibhavsoni994@gmail.com | https://www.linkedin.com/in/vaibhavsonii/
+Casey ExampleOne
+Austin, TX | +1 (202) 555-0101 | candidate01@example.com
 
 Professional Summary
 Principal Software Engineer with 7 years of production AI/ML experience. Expert in the end-to-end LLM lifecycle: fine-tuning, quantization, agentic systems, and optimized inference deployment.

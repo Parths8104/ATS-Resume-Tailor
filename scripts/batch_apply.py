@@ -12,7 +12,7 @@ JSON shape:
     "jd": "path/to/jd.txt"   OR   "Job description text inline...",
     "why_us": "optional one-sentence why-us snippet",
     "template": "jake",      // optional, default jake
-    "mode": "aggressive"     // optional, default aggressive
+    "mode": "aggressive"     // optional, default honest
   },
   ...
 ]
@@ -28,7 +28,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
 
 HERE = Path(__file__).parent
 
@@ -50,7 +49,7 @@ def load_jobs(path: Path) -> list:
 def resolve_jd(value: str, scratch_dir: Path, idx: int) -> str:
     """If 'jd' is a path, return it. If it's inline text, write to scratch and return path."""
     candidate = Path(value)
-    if value and len(value) < 400 and candidate.exists():
+    if value and len(value) < 400 and candidate.is_file():
         return str(candidate)
     # Inline text — save to scratch
     tmp = scratch_dir / f"jd_{idx}.txt"
@@ -61,24 +60,29 @@ def resolve_jd(value: str, scratch_dir: Path, idx: int) -> str:
 def main():
     ap = argparse.ArgumentParser(description="Batch-tailor a resume to many JDs.")
     ap.add_argument("--resume", required=True, help="Path to base resume")
-    ap.add_argument("--jobs",   required=True, help="Path to jobs JSON/CSV")
-    ap.add_argument("--visa",   default="other",
-                    choices=["citizen", "gc", "h1b", "opt", "stem_opt", "other"])
+    ap.add_argument("--jobs", required=True, help="Path to jobs JSON/CSV")
+    ap.add_argument(
+        "--visa",
+        default="other",
+        choices=["citizen", "gc", "h1b", "opt", "stem_opt", "other"],
+    )
     ap.add_argument("--template", default="jake", choices=["jake", "minimal"])
-    ap.add_argument("--mode",     default="aggressive",
-                    choices=["honest", "balanced", "aggressive"])
-    ap.add_argument("--output-dir",
-                    default=str(Path.home() / "Downloads" / "job-applications"))
+    ap.add_argument("--mode", default="honest", choices=["honest", "balanced", "aggressive"])
+    ap.add_argument("--output-dir", default=str(Path.home() / "Downloads" / "job-applications"))
     args = ap.parse_args()
 
     jobs = load_jobs(Path(args.jobs))
     out_root = Path(args.output_dir).expanduser()
     out_root.mkdir(parents=True, exist_ok=True)
-    scratch = Path(tempfile.mkdtemp(prefix="ats-jds-"))
+    temp = tempfile.TemporaryDirectory(prefix="ats-jds-")
+    scratch = Path(temp.name)
 
+    from tailor_resume import slugify
+
+    seen = set()
     results = []
     for i, job in enumerate(jobs):
-        company = job.get("company", f"Company{i+1}")
+        company = job.get("company", f"Company{i + 1}")
         role = job.get("role", "Role")
         why_us = job.get("why_us", "")
         template = job.get("template", args.template)
@@ -88,14 +92,32 @@ def main():
             print(f"[skip] {company} / {role}: no jd provided", file=sys.stderr)
             results.append({"company": company, "role": role, "status": "skipped — no jd"})
             continue
+        folder = (slugify(company) + "_" + slugify(role)).casefold()
+        if folder in seen:
+            results.append({"company": company, "role": role, "status": "duplicate output path"})
+            continue
+        seen.add(folder)
         jd_path = resolve_jd(jd_value, scratch, i)
 
         cmd = [
-            sys.executable, str(HERE / "tailor_resume.py"),
-            "--resume", args.resume, "--jd", jd_path,
-            "--visa", args.visa, "--company", company, "--role", role,
-            "--template", template, "--mode", mode,
-            "--output-dir", str(out_root),
+            sys.executable,
+            str(HERE / "tailor_resume.py"),
+            "--resume",
+            args.resume,
+            "--jd",
+            jd_path,
+            "--visa",
+            args.visa,
+            "--company",
+            company,
+            "--role",
+            role,
+            "--template",
+            template,
+            "--mode",
+            mode,
+            "--output-dir",
+            str(out_root),
         ]
         if why_us:
             cmd += ["--why-us", why_us]
@@ -103,39 +125,64 @@ def main():
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
             if proc.returncode == 0:
                 try:
-                    info = json.loads(proc.stdout.strip().split("\n")[-1])
-                except Exception:
-                    info = {"raw": proc.stdout[-500:]}
+                    info = json.loads(proc.stdout)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("Worker returned invalid JSON") from exc
                 info.update({"company": company, "role": role, "status": "ok"})
                 results.append(info)
             else:
-                results.append({"company": company, "role": role,
-                                "status": "error",
-                                "error": proc.stderr[-500:]})
+                results.append(
+                    {
+                        "company": company,
+                        "role": role,
+                        "status": "error",
+                        "error": proc.stderr[-500:],
+                    }
+                )
         except Exception as e:
-            results.append({"company": company, "role": role,
-                            "status": "exception", "error": str(e)})
+            results.append(
+                {
+                    "company": company,
+                    "role": role,
+                    "status": "exception",
+                    "error": str(e),
+                }
+            )
 
+    temp.cleanup()
+    count = sum(r["status"] == "ok" for r in results)
     # Manifest
-    manifest = ["# Batch application manifest\n",
-                f"Generated {len(results)} packets.\n",
-                "| # | Company | Role | Status | Coverage | Folder |",
-                "|---|---|---|---|---|---|"]
+    manifest = [
+        "# Batch application manifest\n",
+        f"Generated {count} packets from {len(results)} jobs.\n",
+        "| # | Company | Role | Status | Coverage | Folder |",
+        "|---|---|---|---|---|---|",
+    ]
     for i, r in enumerate(results, 1):
         status = r.get("status", "?")
         coverage = r.get("coverage", "")
         folder = r.get("out_dir", "")
-        manifest.append(f"| {i} | {r.get('company','?')} | {r.get('role','?')} | {status} | {coverage} | {folder} |")
+        manifest.append(
+            f"| {i} | {r.get('company', '?')} | {r.get('role', '?')} | {status} | {coverage} | {folder} |"
+        )
     (out_root / "manifest.md").write_text("\n".join(manifest), encoding="utf-8")
 
-    print(json.dumps({
-        "status": "ok",
-        "total": len(results),
-        "succeeded": sum(1 for r in results if r.get("status") == "ok"),
-        "failed": sum(1 for r in results if r.get("status") != "ok"),
-        "manifest": str(out_root / "manifest.md"),
-        "out_dir": str(out_root),
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "status": "ok" if count == len(results) else "partial",
+                "total": len(results),
+                "succeeded": sum(1 for r in results if r.get("status") == "ok"),
+                "failed": sum(1 for r in results if r.get("status") != "ok"),
+                "manifest": str(out_root / "manifest.md"),
+                "out_dir": str(out_root),
+            },
+            indent=2,
+        )
+    )
+
+    if count != len(results):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
