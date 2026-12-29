@@ -1,5 +1,5 @@
-Ahmed Khan
-Seattle, WA 98109 | +1 (206) 555-0199 | ahmed.khan@cmu.edu | https://www.linkedin.com/in/ahmed-khan-ds
+Casey ExampleThree
+Austin, TX | +1 (202) 555-0103 | candidate03@example.com
 
 Professional Summary
 Data Scientist with 2 years of post-grad experience building ML pipelines in production. Strong in causal inference, A/B testing, and recommendation systems.

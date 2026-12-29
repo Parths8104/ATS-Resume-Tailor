@@ -1,5 +1,5 @@
-Priya Sharma
-Mountain View, CA 94043 | +1 (650) 555-0142 | priya.sharma@stanford.edu | https://www.linkedin.com/in/priya-sharma
+Casey ExampleTwo
+Austin, TX | +1 (202) 555-0102 | candidate02@example.com
 
 Professional Summary
 Recent CS grad with strong systems and ML internship experience at Meta and Snap. Excited to build user-facing features at scale.
